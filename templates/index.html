@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TJ Routes - Planeador de Rutas</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- Leaflet Routing Machine CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+    
+    <style>
+        #map {
+            height: calc(100vh - 80px);
+            width: 100%;
+            z-index: 1;
+        }
+        /* Ajuste para que el panel de control de Leaflet Routing no estorbe en móvil */
+        .leaflet-routing-container {
+            max-width: 250px;
+            background: white;
+            padding: 10px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            font-size: 12px;
+        }
+        @media (max-width: 640px) {
+            .leaflet-routing-container {
+                display: none; /* Ocultamos el panel nativo para usar nuestra propia UI personalizada */
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 font-sans overflow-hidden">
+
+    <!-- Header / Navbar -->
+    <header class="h-20 bg-indigo-700 text-white flex items-center justify-between px-6 shadow-lg relative z-50">
+        <div>
+            <h1 class="text-xl font-bold flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-indigo-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+                </svg>
+                TJ Routes
+            </h1>
+            <p class="text-xs text-indigo-100">Planificador de Rutas Tijuana</p>
+        </div>
+        <button id="btn-info" class="p-2 hover:bg-indigo-600 rounded-full transition-colors">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+        </button>
+    </header>
+
+    <!-- Main Content -->
+    <main class="relative flex flex-col md:flex-row h-screen">
+        
+        <!-- Sidebar / Control Panel (Responsive) -->
+        <div id="sidebar" class="absolute bottom-0 left-0 right-0 md:relative md:w-80 bg-white z-[1000] p-4 shadow-2xl transition-all duration-300 rounded-t-3xl md:rounded-none h-1/3 md:h-full overflow-y-auto border-t md:border-t-0 md:border-r border-slate-200">
+            <div class="w-12 h-1.5 bg-slate-300 rounded-full mx-auto mb-4 md:hidden"></div>
+            
+            <h2 class="text-lg font-semibold text-slate-800 mb-4 flex items-center gap-2">
+                Configura tu ruta
+            </h2>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 uppercase tracking-wider mb-1">Origen</label>
+                    <div id="origin-status" class="text-sm p-3 bg-slate-100 rounded-lg text-slate-600 border border-dashed border-slate-300 cursor-pointer hover:bg-slate-200 transition-colors">
+                        Toca el mapa para fijar inicio
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 uppercase tracking-wider mb-1">Destino</label>
+                    <div id="destination-status" class="text-sm p-3 bg-slate-100 rounded-lg text-slate-600 border border-dashed border-slate-300 cursor-pointer hover:bg-slate-200 transition-colors">
+                        Toca el mapa para fijar destino
+                    </div>
+                </div>
+
+                <div class="pt-2">
+                    <button id="btn-clear" class="w-full bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium py-3 rounded-xl transition-all active:scale-95">
+                        Reiniciar Mapa
+                    </button>
+                </div>
+
+                <div id="route-info" class="hidden mt-4 p-4 bg-indigo-50 rounded-xl border border-indigo-100">
+                    <p class="text-indigo-800 font-bold text-lg" id="distancia-text">Distancia: --</p>
+                    <p class="text-indigo-600 text-sm" id="tiempo-text">Tiempo aprox: --</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mapa -->
+        <div id="map" class="flex-grow"></div>
+    </main>
+
+    <!-- Modal Informativo -->
+    <div id="modal" class="hidden fixed inset-0 bg-black/50 z-[2000] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl">
+            <h3 class="text-xl font-bold mb-4">¿Cómo usar?</h3>
+            <ul class="text-slate-600 space-y-3 mb-6">
+                <li>📍 1er click: Establece el punto de inicio.</li>
+                <li>🏁 2do click: Establece el destino.</li>
+                <li>🔄 Puedes arrastrar los marcadores para ajustar la ruta.</li>
+            </ul>
+            <button id="btn-close-modal" class="w-full bg-indigo-600 text-white font-bold py-3 rounded-xl">Entendido</button>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+
+    <script>
+        // --- CONFIGURACIÓN INICIAL ---
+        // Coordenadas centrales de Tijuana
+        const TIJUANA_COORDS = [32.5149, -117.0382];
+        let map;
+        let routingControl = null;
+        let points = [];
+
+        // Inicializar Mapa
+        function initMap() {
+            map = L.map('map').setView(TIJUANA_COORDS, 12);
+
+            // Capa de Mapa (OpenStreetMap)
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors'
+            }).addTo(map);
+
+            // Evento Click en el Mapa
+            map.on('click', onMapClick);
+        }
+
+        // Manejar clicks para poner puntos
+        function onMapClick(e) {
+            if (points.length < 2) {
+                points.push(e.latlng);
+                updateUI();
+                
+                if (points.length === 2) {
+                    calculateRoute();
+                }
+            }
+        }
+
+        // Calcular Ruta usando Leaflet Routing Machine
+        function calculateRoute() {
+            if (routingControl) {
+                map.removeControl(routingControl);
+            }
+
+            routingControl = L.Routing.control({
+                waypoints: [
+                    L.latLng(points[0].lat, points[0].lng),
+                    L.latLng(points[1].lat, points[1].lng)
+                ],
+                routeWhileDragging: true,
+                language: 'es',
+                lineOptions: {
+                    styles: [{ color: '#4f46e5', weight: 6 }]
+                },
+                createMarker: function(i, wp) {
+                    const label = i === 0 ? 'Origen' : 'Destino';
+                    const color = i === 0 ? 'green' : 'red';
+                    return L.marker(wp.latLng, {
+                        draggable: true,
+                        icon: L.divIcon({
+                            html: `<div style="background-color: ${color}; width: 12px; height: 12px; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 5px rgba(0,0,0,0.5);"></div>`,
+                            className: 'custom-div-icon',
+                            iconSize: [12, 12],
+                            iconAnchor: [6, 6]
+                        })
+                    }).bindPopup(label);
+                }
+            }).on('routesfound', function(e) {
+                const routes = e.routes;
+                const summary = routes[0].summary;
+                
+                // Mostrar Info en UI
+                document.getElementById('route-info').classList.remove('hidden');
+                document.getElementById('distancia-text').innerText = `Distancia: ${(summary.totalDistance / 1000).toFixed(2)} km`;
+                document.getElementById('tiempo-text').innerText = `Tiempo aprox: ${Math.round(summary.totalTime / 60)} min`;
+            }).addTo(map);
+        }
+
+        // Actualizar estados visuales de los inputs
+        function updateUI() {
+            const originStatus = document.getElementById('origin-status');
+            const destStatus = document.getElementById('destination-status');
+
+            if (points[0]) {
+                originStatus.innerText = `Fijado: ${points[0].lat.toFixed(4)}, ${points[0].lng.toFixed(4)}`;
+                originStatus.classList.replace('bg-slate-100', 'bg-green-50');
+                originStatus.classList.replace('text-slate-600', 'text-green-700');
+            }
+
+            if (points[1]) {
+                destStatus.innerText = `Fijado: ${points[1].lat.toFixed(4)}, ${points[1].lng.toFixed(4)}`;
+                destStatus.classList.replace('bg-slate-100', 'bg-red-50');
+                destStatus.classList.replace('text-slate-600', 'text-red-700');
+            }
+        }
+
+        // Limpiar todo
+        function clearMap() {
+            points = [];
+            if (routingControl) {
+                map.removeControl(routingControl);
+                routingControl = null;
+            }
+            document.getElementById('route-info').classList.add('hidden');
+            
+            const originStatus = document.getElementById('origin-status');
+            const destStatus = document.getElementById('destination-status');
+            
+            originStatus.innerText = "Toca el mapa para fijar inicio";
+            originStatus.className = "text-sm p-3 bg-slate-100 rounded-lg text-slate-600 border border-dashed border-slate-300 cursor-pointer hover:bg-slate-200 transition-colors";
+            
+            destStatus.innerText = "Toca el mapa para fijar destino";
+            destStatus.className = "text-sm p-3 bg-slate-100 rounded-lg text-slate-600 border border-dashed border-slate-300 cursor-pointer hover:bg-slate-200 transition-colors";
+        }
+
+        // Eventos de botones
+        document.getElementById('btn-clear').addEventListener('click', clearMap);
+        
+        document.getElementById('btn-info').addEventListener('click', () => {
+            document.getElementById('modal').classList.remove('hidden');
+        });
+
+        document.getElementById('btn-close-modal').addEventListener('click', () => {
+            document.getElementById('modal').classList.add('hidden');
+        });
+
+        // Inicialización al cargar ventana
+        window.onload = initMap;
+    </script>
+</body>
+</html>
